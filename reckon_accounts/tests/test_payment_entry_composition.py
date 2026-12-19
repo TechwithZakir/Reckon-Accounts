@@ -1,7 +1,7 @@
-"""Payment Entry controller: Office Expense and direct vouchers (runs without a database).
+"""Payment Entry controller: direct vouchers (runs without a database).
 
-Frappe keeps one ``override_doctype_class`` per doctype, so both behaviours are
-mixins composed into the single registered controller.
+Frappe keeps one ``override_doctype_class`` per doctype, so the behaviour is a
+mixin composed into the single registered controller.
 """
 
 import importlib.util
@@ -110,10 +110,6 @@ class PaymentEntryControllerTests(unittest.TestCase):
             self.direct = _load(
                 overrides / "direct_voucher.py", "reckon_accounts.overrides.direct_voucher"
             ).DirectVoucherPaymentMixin
-            self.office = _load(
-                overrides / "office_expense_payment.py",
-                "reckon_accounts.overrides.office_expense_payment",
-            ).OfficeExpensePaymentMixin
             self.module = _load(
                 overrides / "payment_entry.py", "reckon_accounts.overrides.payment_entry"
             )
@@ -139,35 +135,12 @@ class PaymentEntryControllerTests(unittest.TestCase):
         }
         return self.controller(**{**defaults, **values})
 
-    def _office_expense(self, **values):
-        defaults = {
-            "name": "ACC-PAY-0001",
-            "company": "Co",
-            "payment_type": "Pay",
-            "custom_voucher_subtype": "Party Settlement",
-            "rd_office_expense": "OE-0001",
-            "party": None,
-            "party_type": None,
-            "paid_from": "Cash - Co",
-            "paid_to": "Cash - Co",
-            "paid_amount": 100,
-            "deductions": [SimpleNamespace(amount=60), SimpleNamespace(amount=40)],
-            "posting_date": "2026-10-18",
-            "cost_center": "Main - Co",
-            "party_account": "Creditors - Co",
-            "references": ["stale"],
-            "flags": {"reckon_office_expense_payment": True},
-        }
-        return self.controller(**{**defaults, **values})
-
     def test_hook_points_at_the_composed_controller(self):
         hooks = (ROOT / "hooks.py").read_text(encoding="utf-8")
         self.assertIn('"Payment Entry": "reckon_accounts.overrides.payment_entry.PaymentEntry"', hooks)
 
-    def test_both_mixins_sit_in_front_of_erpnext(self):
-        self.assertEqual(
-            self.controller.__mro__[1:], (self.office, self.direct, ERPNextPaymentEntry, object)
-        )
+    def test_the_mixin_sits_in_front_of_erpnext(self):
+        self.assertEqual(self.controller.__mro__[1:], (self.direct, ERPNextPaymentEntry, object))
 
     def test_direct_expense_clears_party_and_posts_expense_leg(self):
         entry = self._direct_expense()
@@ -201,67 +174,11 @@ class PaymentEntryControllerTests(unittest.TestCase):
 
         self.assertEqual(entry.calls, ["erpnext", "erpnext gl", "erpnext title"])
 
-    def test_office_expense_payment_is_balanced_without_party(self):
-        entry = self._office_expense()
-        entry.set_missing_values()
-
-        self.assertEqual(entry.calls, [])
-        self.frappe.db.get_value.assert_called_once_with(
-            "Office Expense", "OE-0001", ["company", "payment_entry"], as_dict=True
-        )
-        self.get_account_details.assert_called_once_with("Cash - Co", "2026-10-18", "Main - Co")
-        self.assertEqual(entry.paid_from_account_currency, "BDT")
-        self.assertEqual(entry.paid_to_account_type, "Cash")
-        self.assertEqual(entry.paid_to_account_balance, 500)
-        self.assertIsNone(entry.party_account)
-        self.assertEqual(entry.party_account_currency, "BDT")
-        self.assertEqual(entry.references, [])
-
-    def test_office_expense_cannot_also_be_a_direct_voucher(self):
-        entry = self._office_expense(custom_voucher_subtype="Direct Expense")
-        with self.assertRaises(ValidationError):
-            entry.set_missing_values()
-
-        self.assertIn("direct", self.frappe.throw.call_args.args[0])
-        self.assertEqual(entry.calls, [])
-
-    def test_unbalanced_office_expense_is_rejected(self):
-        entry = self._office_expense(paid_amount=90)
-        with self.assertRaises(ValidationError):
-            entry.set_missing_values()
-
-        self.assertIn("equal the paid amount", self.frappe.throw.call_args.args[0])
-
-    def test_office_expense_of_another_company_is_rejected(self):
-        self.frappe.db.get_value.return_value = SimpleNamespace(company="Other", payment_entry=None)
-        entry = self._office_expense()
-        with self.assertRaises(ValidationError):
-            entry.set_missing_values()
-
-        self.assertIn("same Company", self.frappe.throw.call_args.args[0])
-
-    def test_unlinked_office_expense_falls_through(self):
-        entry = self._office_expense(flags={})
-        entry.set_missing_values()
-
-        self.assertEqual(entry.calls, ["erpnext"])
-
     def test_old_constant_imports_keep_working(self):
         self.assertEqual(
             self.module.DIRECT_SUBTYPES, {"Direct Expense": "Pay", "Direct Income": "Receive"}
         )
         self.assertEqual(self.module.CASH_BANK_TYPES, {"Cash", "Bank"})
-
-    def test_office_expense_link_field_is_fixture_synced(self):
-        import json
-
-        records = json.loads((ROOT / "fixtures" / "custom_field.json").read_text(encoding="utf-8"))
-        field = next(row for row in records if row["fieldname"] == "rd_office_expense")
-        self.assertEqual(field["dt"], "Payment Entry")
-        self.assertEqual(field["options"], "Office Expense")
-        self.assertTrue(field["hidden"] and field["read_only"] and field["no_copy"])
-        hooks = (ROOT / "hooks.py").read_text(encoding="utf-8")
-        self.assertIn('"Payment Entry-rd_office_expense"', hooks)
 
 
 if __name__ == "__main__":
