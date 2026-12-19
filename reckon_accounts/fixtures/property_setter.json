@@ -11,6 +11,16 @@
  },
  {
   "doctype": "Property Setter",
+  "name": "Payment Entry-naming_series-default",
+  "doc_type": "Payment Entry",
+  "doctype_or_field": "DocField",
+  "field_name": "naming_series",
+  "property": "default",
+  "property_type": "Text",
+  "value": "ACC-PAY-.YYYY.-"
+ },
+ {
+  "doctype": "Property Setter",
   "name": "Payment Entry-party_section-label",
   "doc_type": "Payment Entry",
   "doctype_or_field": "DocField",

@@ -62,6 +62,9 @@ fixtures = [
                 "in",
                 [
                     "Payment Entry-naming_series-hidden",
+                    # naming_series is required with no default of its own, and frappe
+                    # refuses a doctype whose field is hidden and mandatory without one.
+                    "Payment Entry-naming_series-default",
                     "Payment Entry-party_section-label",
                     "Payment Entry-mode_of_payment-reqd",
                     "Payment Entry-custom_remarks-default",

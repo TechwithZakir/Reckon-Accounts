@@ -177,6 +177,34 @@ class TestNavigation(unittest.TestCase):
         self.assertIn("reckon_accounts.patches.v0_1.fix_desktop_workspace_route", patches)
         self.assertIn("reckon_accounts.patches.v0_1.restore_workspace_sidebar_icon", patches)
 
+    def test_the_sidebar_is_created_before_the_icon_that_links_to_it(self):
+        """The icon links to the rail, so a missing rail fails link validation and aborts migrate."""
+        source = (
+            Path(__file__).parents[1] / "patches" / "v0_1" / "sync_desktop_app_icon.py"
+        ).read_text(encoding="utf-8")
+        body = source[source.index("def execute("):]
+        self.assertIn("ensure_sidebar()", body)
+        self.assertIn('if not frappe.db.exists("Workspace Sidebar", LABEL):', body)
+        # the rail and its guard both have to come before the icon is written
+        self.assertLess(body.index("ensure_sidebar()"), body.index("frappe.get_doc({\"doctype\": \"Desktop Icon\""))
+        self.assertLess(body.index('exists("Workspace Sidebar", LABEL)'), body.index("frappe.get_doc({\"doctype\": \"Desktop Icon\""))
+
+    def test_hiding_the_series_ships_the_default_it_needs(self):
+        """Frappe refuses a doctype whose field is hidden and mandatory with no default."""
+        import json
+
+        rows = json.loads(
+            (Path(__file__).parents[1] / "fixtures" / "property_setter.json").read_text(encoding="utf-8")
+        )
+        by_name = {row["name"]: row for row in rows}
+        if "Payment Entry-naming_series-hidden" in by_name:
+            default = by_name.get("Payment Entry-naming_series-default")
+            self.assertIsNotNone(default, "naming_series is hidden with no default shipped")
+            self.assertEqual(default["value"], "ACC-PAY-.YYYY.-")
+
+        hooks_source = (Path(__file__).parents[1] / "hooks.py").read_text(encoding="utf-8")
+        self.assertIn('"Payment Entry-naming_series-default"', hooks_source)
+
 
 if __name__ == "__main__":
     unittest.main()
